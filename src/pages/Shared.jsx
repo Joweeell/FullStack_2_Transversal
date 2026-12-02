@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatCLP } from '../src/utils/format.js'
+import { formatCLP } from '../utils/format.js'
 
 const navigation = [
   ['Inicio', '/'],

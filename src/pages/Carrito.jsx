@@ -1,5 +1,5 @@
 import { PageHeading } from './Shared.jsx'
-import { formatCLP } from '../src/utils/format.js'
+import { formatCLP } from '../utils/format.js'
 
 export default function Carrito({ cart, onChangeQuantity }) {
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0)
