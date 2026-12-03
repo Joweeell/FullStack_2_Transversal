@@ -14,9 +14,10 @@ function getError(field, value) {
   return ''
 }
 
-export default function FormPage({ title, fields, submitLabel }) {
+export default function FormPage({ title, fields, submitLabel, onSubmit, successMessage = 'Formulario enviado correctamente.' }) {
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
+  const [messageIsError, setMessageIsError] = useState(false)
 
   const validate = (field, value) => {
     const error = getError(field, value)
@@ -24,9 +25,10 @@ export default function FormPage({ title, fields, submitLabel }) {
     return error
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    const formData = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const formData = new FormData(form)
     const nextErrors = Object.fromEntries(fields.map((field) => [
       field.name,
       getError(field, String(formData.get(field.name) || '')),
@@ -34,17 +36,25 @@ export default function FormPage({ title, fields, submitLabel }) {
     setErrors(nextErrors)
     if (Object.values(nextErrors).some(Boolean)) {
       setMessage('Revisa los campos marcados antes de continuar.')
-      event.currentTarget.querySelector('[aria-invalid="true"]')?.focus()
+      setMessageIsError(true)
+      form.querySelector('[aria-invalid="true"]')?.focus()
       return
     }
-    setMessage('Formulario enviado correctamente.')
-    event.currentTarget.reset()
+    try {
+      await onSubmit?.(Object.fromEntries(formData.entries()))
+      setMessage(successMessage)
+      setMessageIsError(false)
+      form.reset()
+    } catch (error) {
+      setMessage(error.message || 'No se pudo enviar el formulario.')
+      setMessageIsError(true)
+    }
   }
 
   return (
     <div className="card">
       <h1>{title}</h1>
-      {message && <div className="alert show" role="status">{message}</div>}
+      {message && <div className={`alert show${messageIsError ? ' error' : ''}`} role={messageIsError ? 'alert' : 'status'}>{message}</div>}
       <form onSubmit={handleSubmit} noValidate>
         <div className="form-grid">
           {fields.map((field) => (

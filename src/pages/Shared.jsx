@@ -9,7 +9,7 @@ const navigation = [
   ['Contacto', '/contacto'],
 ]
 
-export function Header({ cartCount }) {
+export function Header({ cartCount, user, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const currentPath = window.location.pathname
 
@@ -47,7 +47,17 @@ export function Header({ cartCount }) {
             >
               ☰
             </button>
-            <a className="icon-button" href="/iniciar-sesion" aria-label="Iniciar sesión">👤</a>
+            {user ? (
+              <>
+                <span className="header-user">{user.name}</span>
+                {user.role === 'ADMIN'
+                  ? <a className="header-link" href="/admin">Administración</a>
+                  : user.role === 'SELLER'
+                    ? <a className="header-link" href="/vendedor">Pedidos</a>
+                    : <a className="header-link" href="/mis-pedidos">Mis pedidos</a>}
+                <button className="header-link header-logout" type="button" onClick={onLogout}>Salir</button>
+              </>
+            ) : <a className="icon-button" href="/iniciar-sesion" aria-label="Iniciar sesión">👤</a>}
             <a className="icon-button" href="/carrito" aria-label="Carrito">
               🛒<span className="cart-count">{cartCount}</span>
             </a>
@@ -109,7 +119,9 @@ export function ProductCard({ product, onAdd }) {
         <p>{product.description}</p>
         <div className="product-actions">
           <span className="product-price">{formatCLP(product.price)}</span>
-          <button className="button" type="button" onClick={() => onAdd(product)}>Añadir</button>
+          <button className="button" type="button" disabled={!product.active || product.stock < 1} onClick={() => onAdd(product)}>
+            {product.stock < 1 ? 'Agotado' : 'Añadir'}
+          </button>
         </div>
       </div>
     </article>
