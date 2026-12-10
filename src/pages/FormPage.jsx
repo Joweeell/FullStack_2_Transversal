@@ -8,6 +8,9 @@ function getError(field, value) {
   if (field.minLength && value.length < field.minLength) {
     return `Debe tener al menos ${field.minLength} caracteres.`
   }
+  if (field.maxLength && value.length > field.maxLength) {
+    return `Debe tener máximo ${field.maxLength} caracteres.`
+  }
   if (field.type === 'tel' && value && !/^(\+?56)?\s?9\d{8}$/.test(value.replace(/[\s-]/g, ''))) {
     return 'Ingresa un teléfono chileno válido.'
   }
@@ -67,6 +70,7 @@ export default function FormPage({ title, fields, submitLabel, onSubmit, success
                   rows={5}
                   required={field.required}
                   minLength={field.minLength}
+                  maxLength={field.maxLength}
                   aria-invalid={Boolean(errors[field.name])}
                   onBlur={(event) => validate(field, event.target.value)}
                   onChange={(event) => errors[field.name] && validate(field, event.target.value)}
@@ -78,6 +82,7 @@ export default function FormPage({ title, fields, submitLabel, onSubmit, success
                   type={field.type || 'text'}
                   required={field.required}
                   minLength={field.minLength}
+                  maxLength={field.maxLength}
                   autoComplete={field.autoComplete}
                   aria-invalid={Boolean(errors[field.name])}
                   onBlur={(event) => validate(field, event.target.value)}
