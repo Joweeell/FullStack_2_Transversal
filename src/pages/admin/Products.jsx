@@ -156,6 +156,7 @@ function ProductForm({ onChanged }) {
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
   const [loadFailed, setLoadFailed] = useState(false)
 
@@ -194,9 +195,38 @@ function ProductForm({ onChanged }) {
     setForm(previous => ({ ...previous, [field]: value }))
   }
 
+  const uploadImage = async event => {
+    const file = event.target.files?.[0]
+    if (!file || uploading) return
+
+    setError('')
+
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      setError('Selecciona una imagen JPG o PNG.')
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError('La imagen no puede superar los 5 MB.')
+      return
+    }
+
+    setUploading(true)
+
+    try {
+      const result = await api.admin.uploadImage(file)
+      change('image', result.url)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setUploading(false)
+      event.target.value = ''
+    }
+  }
+
   const save = async event => {
     event.preventDefault()
-    if (saving) return
+    if (saving || uploading) return
     setError('')
 
     const payload = {
@@ -322,20 +352,9 @@ function ProductForm({ onChanged }) {
               onChange={e => change('stock', e.target.value)} />
           </label>
 
-          <label>
-            Descuento (%)
-            <input required type="number" min="0" max="90" step="1"
-              value={form.discountPercent}
-              onChange={e => change('discountPercent', e.target.value)} />
-          </label>
+          
 
-          <label>
-            Precio final de venta
-            <input readOnly value={formatCLP(
-              Number(form.price || 0) *
-              (1 - Number(form.discountPercent || 0) / 100)
-            )} />
-          </label>
+          
 
           <label>
             Stock critico (opcional)
@@ -351,12 +370,44 @@ function ProductForm({ onChanged }) {
               onChange={e => change('description', e.target.value)} />
           </label>
 
-          <label className="admin-form-wide">
-            Imagen URL o ruta local (opcional)
-            <input maxLength={500}
-              value={form.image}
-              onChange={e => change('image', e.target.value)} />
-          </label>
+          <div className="admin-form-wide">
+            <label>
+              Imagen URL (opcional)
+              <input
+                maxLength={500}
+                placeholder="https://ejemplo.com/imagen.jpg"
+                value={form.image}
+                disabled={uploading || saving}
+                onChange={e => change('image', e.target.value)}
+              />
+            </label>
+
+            <label style={{ marginTop: 16 }}>
+              O subir imagen desde el computador
+              <input
+                type="file"
+                accept="image/jpeg,image/png"
+                disabled={uploading || saving}
+                onChange={uploadImage}
+              />
+            </label>
+
+            <small>Formatos JPG y PNG. Maximo 5 MB.</small>
+
+            {uploading && <p>Subiendo imagen...</p>}
+
+            {form.image && (
+              <button
+                type="button"
+                className="button button-outline"
+                disabled={uploading || saving}
+                onClick={() => change('image', '')}
+                style={{ marginTop: 12 }}
+              >
+                Quitar imagen
+              </button>
+            )}
+          </div>
 
           {form.image && (
             <img className="product-detail-image"
@@ -374,7 +425,7 @@ function ProductForm({ onChanged }) {
           </label>
 
           <div className="admin-form-actions">
-            <button className="button" disabled={saving} type="submit">
+            <button className="button" disabled={saving || uploading} type="submit">
               {saving ? 'Guardando...' : 'Guardar producto'}
             </button>
             <Link className="button button-outline" to={base}>Cancelar</Link>

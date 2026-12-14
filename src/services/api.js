@@ -241,6 +241,16 @@ export const api = {
   },
 
   admin: {
+    uploadImage: (file) => {
+      const data = new FormData()
+      data.append('file', file)
+
+      return request('/admin/images', {
+        method: 'POST',
+        body: data,
+      })
+    },
+
     messages: () => request('/admin/messages'),
 
     reviewMessage: (id) => request(`/admin/messages/${id}/review`, {
