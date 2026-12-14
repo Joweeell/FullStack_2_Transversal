@@ -1,27 +1,94 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PageHeading } from './Shared.jsx'
 import { formatCLP } from '../utils/format.js'
+import LocationFields from '../components/LocationFields.jsx'
 
-export default function Carrito({ cart, user, onChangeQuantity, onCheckout, onClearCart }) {
+export default function Carrito({
+  cart,
+  user,
+  onChangeQuantity,
+  onCheckout,
+  onClearCart
+}) {
   const [shippingAddress, setShippingAddress] = useState('')
   const [contactPhone, setContactPhone] = useState('')
+  const [region, setRegion] = useState('')
+  const [comuna, setComuna] = useState('')
+  const [editing, setEditing] = useState(false)
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0)
 
-  const checkout = async (event) => {
+  const subtotal = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity, 0
+  )
+
+  useEffect(() => {
+    setShippingAddress(user?.address || '')
+    setContactPhone(user?.phone || '')
+    setRegion(user?.region || '')
+    setComuna(user?.comuna || '')
+
+    setEditing(
+      !user?.address ||
+      !user?.phone ||
+      !user?.region ||
+      !user?.comuna
+    )
+  }, [user])
+
+  const restoreProfile = () => {
+    setShippingAddress(user?.address || '')
+    setContactPhone(user?.phone || '')
+    setRegion(user?.region || '')
+    setComuna(user?.comuna || '')
+  }
+
+  const checkout = async event => {
     event.preventDefault()
+
+    if (submitting || !cart.length || user?.role !== 'CUSTOMER') {
+      return
+    }
+
+    if (!shippingAddress.trim() || !region || !comuna) {
+      setMessage('Completa los datos de entrega.')
+      setIsError(true)
+      return
+    }
+
+    if (!/^(\+?56)?9\d{8}$/.test(contactPhone.replace(/\s/g, ''))) {
+      setMessage('Ingresa un telefono chileno valido.')
+      setIsError(true)
+      return
+    }
+
     setSubmitting(true)
     setMessage('')
+
     try {
       const order = await onCheckout({
-        shippingAddress,
-        contactPhone,
-        items: cart.map((item) => ({ productId: item.id, quantity: item.quantity })),
+        shippingAddress: [
+          shippingAddress.trim(),
+          comuna,
+          region
+        ].join(', '),
+
+        contactPhone: contactPhone.replace(/\s/g, ''),
+
+        items: cart.map(item => ({
+          productId: item.id,
+          quantity: item.quantity
+        }))
       })
+
       onClearCart()
-      setMessage(`Pedido #${order.id} creado correctamente. Puedes revisar su estado en Mis pedidos.`)
+
+      setMessage(
+        `Pedido #${order.id} creado correctamente. ` +
+        'Puedes revisar su estado en Mis pedidos.'
+      )
+
       setIsError(false)
     } catch (error) {
       setMessage(error.message)
@@ -34,47 +101,212 @@ export default function Carrito({ cart, user, onChangeQuantity, onCheckout, onCl
   return (
     <main>
       <PageHeading title="Tu carrito" current="Carrito" />
+
       <section className="section">
         <div className="container cart-layout">
+
           <div>
             {cart.length === 0 ? (
               <div className="card">
-                <h2>Tu carrito está vacío</h2>
-                <p>Explora nuestro catálogo y elige tu próxima tentación.</p>
-                <a className="button" href="/productos">Ver productos</a>
+                <h2>Tu carrito esta vacio</h2>
+                <p>Explora nuestro catalogo.</p>
+                <a className="button" href="/productos">
+                  Ver productos
+                </a>
               </div>
-            ) : cart.map((item) => (
+            ) : cart.map(item => (
               <div className="cart-item" key={item.id}>
-                <img src={item.image} alt={item.name} />
-                <div><strong>{item.name}</strong><div>{formatCLP(item.price)}</div></div>
-                <div className="quantity" aria-label={`Cantidad de ${item.name}`}>
-                  <button type="button" aria-label="Disminuir cantidad" onClick={() => onChangeQuantity(item.id, -1)}>−</button>
-                  <span>{item.quantity}</span>
-                  <button type="button" aria-label="Aumentar cantidad" onClick={() => onChangeQuantity(item.id, 1)}>+</button>
+
+                <img
+  src={item.image || '/images/product-placeholder.svg'}
+  alt={item.name}
+  onError={e => {
+    if (!e.currentTarget.src.endsWith('/images/product-placeholder.svg'))
+      e.currentTarget.src = '/images/product-placeholder.svg'
+  }}
+/>
+
+                <div>
+                  <strong>{item.name}</strong>
+                  <div>{formatCLP(item.price)}</div>
                 </div>
+
+                <div
+                  className="quantity"
+                  aria-label={`Cantidad de ${item.name}`}
+                >
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    aria-label="Disminuir cantidad"
+                    onClick={() => onChangeQuantity(item.id, -1)}
+                  >
+                    -
+                  </button>
+
+                  <span>{item.quantity}</span>
+
+                  <button
+                    type="button"
+                    aria-label="Aumentar cantidad"
+                    disabled={submitting || item.quantity >= item.stock}
+                    onClick={() => onChangeQuantity(item.id, 1)}
+                  >
+                    +
+                  </button>
+                </div>
+
               </div>
             ))}
           </div>
+
           <aside className="card">
             <h2>Resumen</h2>
-            <div className="summary-row"><span>Subtotal</span><strong>{formatCLP(subtotal)}</strong></div>
-            <div className="summary-row"><span>Envío</span><span>Por calcular</span></div>
-            <div className="summary-row total"><span>Total</span><strong>{formatCLP(subtotal)}</strong></div>
-            {!user ? (
-              <a className="button" style={{ width: '100%', marginTop: 16 }} href="/iniciar-sesion?next=%2Fcarrito">Inicia sesión para comprar</a>
-            ) : (
-              <form className="checkout-form" onSubmit={checkout}>
-                <h3>Datos de entrega</h3>
-                <label htmlFor="shipping-address">Dirección</label>
-                <input id="shipping-address" required maxLength={250} value={shippingAddress} onChange={(event) => setShippingAddress(event.target.value)} />
-                <label htmlFor="contact-phone">Teléfono de contacto</label>
-                <input id="contact-phone" required maxLength={30} value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} />
-                <button className="button" type="submit" disabled={submitting} style={{ width: '100%', marginTop: 16 }}>
-                  {submitting ? 'Procesando...' : 'Confirmar pedido'}
-                </button>
-              </form>
+
+            <div className="summary-row">
+              <span>Subtotal</span>
+              <strong>{formatCLP(subtotal)}</strong>
+            </div>
+
+            <div className="summary-row">
+              <span>Envio</span>
+              <span>No incluido</span>
+            </div>
+
+            <div className="summary-row total">
+              <span>Total productos</span>
+              <strong>{formatCLP(subtotal)}</strong>
+            </div>
+
+            {cart.length > 0 && (
+              !user ? (
+                <a
+                  className="button"
+                  href="/iniciar-sesion?next=%2Fcarrito"
+                >
+                  Inicia sesion para comprar
+                </a>
+              ) : user.role !== 'CUSTOMER' ? (
+                <p>Debes utilizar una cuenta de cliente para comprar.</p>
+              ) : (
+                <form className="checkout-form" onSubmit={checkout}>
+
+                  <h3>Datos de entrega</h3>
+
+                  <p className="checkout-profile-note">
+                    Utilizamos los datos registrados en tu cuenta.
+                  </p>
+
+                  <label htmlFor="shipping-address">
+                    Direccion
+                  </label>
+
+                  <input
+                    id="shipping-address"
+                    required
+                    maxLength={300}
+                    value={shippingAddress}
+                    readOnly={!editing || submitting}
+                    onChange={e => setShippingAddress(e.target.value)}
+                  />
+
+                  {editing ? (
+                    <LocationFields
+                      region={region}
+                      comuna={comuna}
+                      onChange={(nextRegion, nextComuna) => {
+                        setRegion(nextRegion)
+                        setComuna(nextComuna)
+                      }}
+                    />
+                  ) : (
+                    <>
+                      <label htmlFor="delivery-region">Region</label>
+                      <input
+                        id="delivery-region"
+                        value={region}
+                        readOnly
+                      />
+
+                      <label htmlFor="delivery-comuna">Comuna</label>
+                      <input
+                        id="delivery-comuna"
+                        value={comuna}
+                        readOnly
+                      />
+                    </>
+                  )}
+
+                  <label htmlFor="contact-phone">
+                    Telefono de contacto
+                  </label>
+
+                  <input
+                    id="contact-phone"
+                    type="tel"
+                    required
+                    maxLength={30}
+                    value={contactPhone}
+                    readOnly={!editing || submitting}
+                    onChange={e => setContactPhone(e.target.value)}
+                  />
+
+                  <button
+                    type="button"
+                    className="checkout-edit-button"
+                    disabled={submitting}
+                    onClick={() => setEditing(!editing)}
+                  >
+                    {editing
+                      ? 'Confirmar datos de entrega'
+                      : 'Modificar datos para este pedido'}
+                  </button>
+
+                  {editing && (
+                    <button
+                      type="button"
+                      className="checkout-edit-button"
+                      disabled={submitting}
+                      onClick={restoreProfile}
+                    >
+                      Usar datos de mi cuenta
+                    </button>
+                  )}
+
+                  <button
+                    className="button"
+                    type="submit"
+                    disabled={submitting || !cart.length}
+                    style={{ width: '100%', marginTop: 16 }}
+                  >
+                    {submitting
+                      ? 'Procesando...'
+                      : 'Confirmar pedido'}
+                  </button>
+
+                </form>
+              )
             )}
-            {message && <p className={isError ? 'form-error-message' : 'form-success-message'} role={isError ? 'alert' : 'status'}>{message}</p>}
+
+            {message && (
+              <p
+                className={
+                  isError
+                    ? 'form-error-message'
+                    : 'form-success-message'
+                }
+                role={isError ? 'alert' : 'status'}
+              >
+                {message}
+              </p>
+            )}
+
+            {message && !isError && (
+              <a className="button" href="/mis-pedidos">
+                Ver mis pedidos
+              </a>
+            )}
+
           </aside>
         </div>
       </section>

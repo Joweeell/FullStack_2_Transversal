@@ -1,3 +1,4 @@
+import { orderStatusLabel } from '../utils/orderStatus.js'
 import { useEffect, useState } from 'react'
 import { PageHeading } from './Shared.jsx'
 import { api } from '../services/api.js'
@@ -32,7 +33,7 @@ export default function MisPedidos({ user, authReady }) {
                 <article className="card order-card" key={order.id}>
                   <div className="order-heading">
                     <h2>Pedido #{order.id}</h2>
-                    <strong>{order.status}</strong>
+                    <strong>{orderStatusLabel(order.status)}</strong>
                   </div>
                   <p>{new Date(order.createdAt).toLocaleString('es-CL')}</p>
                   <p>Entrega: {order.shippingAddress}</p>

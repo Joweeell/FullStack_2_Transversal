@@ -1,5 +1,7 @@
+import Ofertas from './pages/Ofertas.jsx'
 import { useEffect, useState } from 'react'
-import Blog from './pages/Blog.jsx'
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom'
+import Blog, { BlogDetail } from './pages/Blog.jsx'
 import Carrito from './pages/Carrito.jsx'
 import Contacto from './pages/Contacto.jsx'
 import Home from './pages/Home.jsx'
@@ -7,7 +9,7 @@ import IniciarSesion from './pages/IniciarSesion.jsx'
 import Nosotros from './pages/Nosotros.jsx'
 import MisPedidos from './pages/MisPedidos.jsx'
 import Seller from './pages/Seller.jsx'
-import Productos from './pages/Productos.jsx'
+import Productos, { PublicProductDetail } from './pages/Productos.jsx'
 import Registro from './pages/Registro.jsx'
 import Admin from './pages/Admin.jsx'
 import { Footer, Header } from './pages/Shared.jsx'
@@ -17,66 +19,136 @@ import './App.css'
 const cartStorageKey = 'milSaboresCart'
 
 function readCart() {
-  const savedCart = localStorage.getItem(cartStorageKey)
-  return savedCart ? JSON.parse(savedCart) : []
+  try {
+    return JSON.parse(localStorage.getItem(cartStorageKey)) || []
+  } catch {
+    return []
+  }
 }
 
-function App() {
+function ProtectedRoute({ user, authReady, roles, children }) {
+  const location = useLocation()
+
+  if (!authReady) {
+    return <main className="section"><div className="container">Cargando sesión...</div></main>
+  }
+
+  if (!user) {
+    return <Navigate to={'/iniciar-sesion?next=' + encodeURIComponent(location.pathname)} replace />
+  }
+
+  if (!roles.includes(user.role)) {
+    return (
+      <main className="section">
+        <div className="container card">
+          <h1>Acceso restringido</h1>
+          <p>Tu cuenta no tiene permisos para acceder a esta sección.</p>
+          <Link className="button" to="/">Volver a la tienda</Link>
+        </div>
+      </main>
+    )
+  }
+
+  return children
+}
+
+function AppContent() {
+  const navigate = useNavigate()
+  const location = useLocation()
   const [cart, setCart] = useState(readCart)
   const [products, setProducts] = useState([])
   const [catalogError, setCatalogError] = useState('')
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
   const [authError, setAuthError] = useState('')
-  const path = window.location.pathname.replace(/\/+$/, '') || '/'
-  const page = {
-    '/': 'home',
-    '/productos': 'productos',
-    '/carrito': 'carrito',
-    '/nosotros': 'nosotros',
-    '/blog': 'blog',
-    '/contacto': 'contacto',
-    '/iniciar-sesion': 'login',
-    '/registro': 'registro',
-    '/admin': 'admin',
-    '/mis-pedidos': 'orders',
-    '/vendedor': 'seller',
-  }[path] || 'home'
 
   useEffect(() => {
     localStorage.setItem(cartStorageKey, JSON.stringify(cart))
   }, [cart])
 
   useEffect(() => {
+    let active = true
+
     api.products()
-      .then(setProducts)
-      .catch((error) => setCatalogError(error.message))
+      .then(data => { if (active) setProducts(data) })
+      .catch(error => { if (active) setCatalogError(error.message) })
+
     api.me()
-      .then(setUser)
-      .catch((error) => {
-        if (error.status !== 401) setAuthError(error.message)
+      .then(data => { if (active) setUser(data) })
+      .catch(error => {
+        if (active && error.status !== 401) setAuthError(error.message)
       })
-      .finally(() => setAuthReady(true))
+      .finally(() => { if (active) setAuthReady(true) })
+
+    return () => { active = false }
   }, [])
 
-  const addToCart = (product) => {
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
+
+  // Actualizar catalogo publico
+  useEffect(() => {
+    const path = location.pathname
+
+    if (path.startsWith('/admin') || path.startsWith('/vendedor')) return
+
+    let active = true
+
+    api.products()
+      .then(data => {
+        if (active) {
+          setProducts(data)
+          setCatalogError('')
+        }
+      })
+      .catch(error => {
+        if (active) setCatalogError(error.message)
+      })
+
+    return () => { active = false }
+  }, [location.pathname])
+
+  // Sincronizar carrito con catalogo
+  useEffect(() => {
+    if (!products.length) return
+
+    setCart(previous => previous.flatMap(item => {
+      const current = products.find(p => p.id === item.id)
+
+      if (!current || !current.active || current.stock < 1) return []
+
+      return [{
+        ...current,
+        quantity: Math.min(item.quantity, current.stock)
+      }]
+    }))
+  }, [products])
+
+  const addToCart = product => {
     if (!product.active || product.stock < 1) return
-    setCart((currentCart) => {
-      const existing = currentCart.find((item) => item.id === product.id)
-      return existing
-        ? currentCart.map((item) => item.id === product.id
-          ? { ...item, quantity: item.quantity + 1 }
-          : item)
-        : [...currentCart, { ...product, quantity: 1 }]
+
+    setCart(current => {
+      const existing = current.find(item => item.id === product.id)
+
+      if (existing) {
+        return current.map(item =>
+          item.id === product.id
+            ? { ...item, quantity: Math.min(item.quantity + 1, product.stock) }
+            : item
+        )
+      }
+
+      return [...current, { ...product, quantity: 1 }]
     })
   }
 
   const changeQuantity = (productId, amount) => {
-    setCart((currentCart) => currentCart
-      .map((item) => item.id === productId
-        ? { ...item, quantity: item.quantity + amount }
+    setCart(current => current
+      .map(item => item.id === productId
+        ? { ...item, quantity: Math.min(item.quantity + amount, item.stock ?? Infinity) }
         : item)
-      .filter((item) => item.quantity > 0))
+      .filter(item => item.quantity > 0))
   }
 
   const login = async (email, password) => {
@@ -84,6 +156,8 @@ function App() {
     const currentUser = await api.me()
     setUser(currentUser)
     setAuthError('')
+    setAuthReady(true)
+    return currentUser
   }
 
   const logout = async () => {
@@ -91,60 +165,107 @@ function App() {
       await api.logout()
       setUser(null)
       setAuthError('')
+      navigate('/', { replace: true })
       return true
     } catch (error) {
-      setAuthError(error.message)
+      setAuthError('No se pudo cerrar la sesión: ' + error.message)
       return false
     }
   }
 
-  if (page === 'admin') {
-    if (!authReady) return <main className="section"><div className="container">Cargando sesión...</div></main>
-    if (!user) {
-      return (
-        <main className="section"><div className="container card">
-          <h1>Acceso restringido</h1>
-          <p>Inicia sesión con una cuenta administradora para continuar.</p>
-          <a className="button" href="/iniciar-sesion?next=%2Fadmin">Iniciar sesión</a>
-        </div></main>
-      )
+  const checkoutOrder = async data => {
+    const order = await api.createOrder(data)
+
+    try {
+      const updatedProducts = await api.products()
+      setProducts(updatedProducts)
+      setCatalogError('')
+    } catch (error) {
+      setCatalogError(error.message)
     }
-    if (user.role !== 'ADMIN') {
-      return <main className="section"><div className="container card"><h1>Acceso restringido</h1><p>Tu cuenta no tiene permisos de administración.</p><a href="/">Volver a la tienda</a></div></main>
-    }
-    return <Admin user={user} onLogout={logout} />
+
+    return order
   }
 
-  if (page === 'seller') {
-    if (!authReady) return <main className="section"><div className="container">Cargando sesión...</div></main>
-    if (!user || !['ADMIN', 'SELLER'].includes(user.role)) {
-      return <main className="section"><div className="container card"><h1>Acceso restringido</h1><p>Inicia sesión con una cuenta de vendedor.</p><a className="button" href="/iniciar-sesion?next=%2Fvendedor">Iniciar sesión</a></div></main>
-    }
-    return <Seller user={user} onLogout={logout} />
-  }
-
-  const views = {
-    home: <Home products={products} onAdd={addToCart} />,
-    productos: <Productos products={products} onAdd={addToCart} />,
-    carrito: <Carrito cart={cart} user={user} onChangeQuantity={changeQuantity} onCheckout={api.createOrder} onClearCart={() => setCart([])} />,
-    nosotros: <Nosotros />,
-    blog: <Blog />,
-    contacto: <Contacto />,
-    login: <IniciarSesion onLogin={login} />,
-    registro: <Registro />,
-    orders: <MisPedidos user={user} authReady={authReady} />,
-    seller: <Seller user={user} onLogout={logout} />,
-  }
+  const privatePanel =
+    location.pathname === '/admin' ||
+    location.pathname.startsWith('/admin/') ||
+    (location.pathname === '/vendedor' || location.pathname.startsWith('/vendedor/'))
 
   return (
     <>
-      <Header cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)} user={user} onLogout={logout} />
-      {catalogError && <div className="container alert show error" role="alert">No se pudo cargar el catálogo: {catalogError}</div>}
-      {authError && <div className="container alert show error" role="alert">{authError}</div>}
-      {views[page]}
-      <Footer />
+      {!privatePanel && (
+        <Header
+          cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
+          user={user}
+          onLogout={logout}
+        />
+      )}
+
+      {catalogError && !privatePanel && (
+        <div className="container alert show error" role="alert">
+          No se pudo cargar el catálogo: {catalogError}
+        </div>
+      )}
+
+      {authError && (
+        <div className="container alert show error" role="alert">
+          {authError}
+        </div>
+      )}
+
+      <Routes>
+        <Route path="/" element={<Home products={products} onAdd={addToCart} />} />
+        <Route path="/ofertas" element={<Ofertas onAdd={addToCart} />} />
+        <Route path="/productos" element={<Productos products={products} onAdd={addToCart} />} />
+        <Route path="/productos/:id" element={<PublicProductDetail onAdd={addToCart} />} />
+        <Route path="/nosotros" element={<Nosotros />} />
+        <Route path="/blog" element={<Blog />} />
+        <Route path="/blog/:id" element={<BlogDetail />} />
+        <Route path="/contacto" element={<Contacto />} />
+        <Route path="/registro" element={<Registro />} />
+        <Route path="/iniciar-sesion" element={<IniciarSesion onLogin={login} />} />
+
+        <Route path="/carrito" element={
+          <Carrito
+            cart={cart}
+            user={user}
+            onChangeQuantity={changeQuantity}
+            onCheckout={checkoutOrder}
+            onClearCart={() => setCart([])}
+          />
+        } />
+
+        <Route path="/mis-pedidos" element={
+          <ProtectedRoute user={user} authReady={authReady} roles={['CUSTOMER']}>
+            <MisPedidos user={user} authReady={authReady} />
+          </ProtectedRoute>
+        } />
+
+        <Route path="/admin/*" element={
+          <ProtectedRoute user={user} authReady={authReady} roles={['ADMIN']}>
+            <Admin user={user} onLogout={logout} />
+          </ProtectedRoute>
+        } />
+
+        <Route path="/vendedor/*" element={
+          <ProtectedRoute user={user} authReady={authReady} roles={['ADMIN', 'SELLER']}>
+            <Seller user={user} onLogout={logout} />
+          </ProtectedRoute>
+        } />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+
+      {!privatePanel && <Footer />}
     </>
   )
 }
 
-export default App
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
+  )
+}

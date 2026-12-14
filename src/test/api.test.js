@@ -7,6 +7,7 @@ function jsonResponse(data) {
     ok: true,
     headers: { get: () => 'application/json' },
     json: async () => data,
+    text: async () => JSON.stringify(data),
   }
 }
 

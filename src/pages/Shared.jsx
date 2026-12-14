@@ -1,9 +1,11 @@
+import { Link, useLocation } from 'react-router-dom'
 import { useState } from 'react'
 import { formatCLP } from '../utils/format.js'
 
 const navigation = [
   ['Inicio', '/'],
   ['Productos', '/productos'],
+  ['Ofertas', '/ofertas'],
   ['Nosotros', '/nosotros'],
   ['Blog', '/blog'],
   ['Contacto', '/contacto'],
@@ -11,7 +13,7 @@ const navigation = [
 
 export function Header({ cartCount, user, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const currentPath = window.location.pathname
+  const currentPath = useLocation().pathname
 
   return (
     <>
@@ -23,18 +25,18 @@ export function Header({ cartCount, user, onLogout }) {
       </div>
       <header className="site-header">
         <div className="container header-row">
-          <a className="brand" href="/" aria-label="Pastelería Mil Sabores, inicio">
+          <Link className="brand" to="/" aria-label="Pastelería Mil Sabores, inicio">
             <img className="brand-logo" src="/mil-sabores-logo.png" alt="Pastelería Mil Sabores" />
-          </a>
+          </Link>
           <nav className={`main-nav${menuOpen ? ' open' : ''}`} aria-label="Navegación principal">
             {navigation.map(([label, href]) => (
-              <a
+              <Link
                 className={currentPath === href || (href !== '/' && currentPath === href) ? 'active' : ''}
-                href={href}
+                to={href}
                 key={href}
               >
                 {label}
-              </a>
+              </Link>
             ))}
           </nav>
           <div className="header-actions">
@@ -49,18 +51,18 @@ export function Header({ cartCount, user, onLogout }) {
             </button>
             {user ? (
               <>
-                <span className="header-user">{user.name}</span>
+                {user.role === "CUSTOMER" && <span className="header-user">{user.name}</span>}
                 {user.role === 'ADMIN'
-                  ? <a className="header-link" href="/admin">Administración</a>
+                  ? <Link className="header-link" to="/admin">Administración</Link>
                   : user.role === 'SELLER'
-                    ? <a className="header-link" href="/vendedor">Pedidos</a>
-                    : <a className="header-link" href="/mis-pedidos">Mis pedidos</a>}
+                    ? <Link className="header-link" to="/vendedor">Pedidos</Link>
+                    : <Link className="header-link" to="/mis-pedidos">Mis pedidos</Link>}
                 <button className="header-link header-logout" type="button" onClick={onLogout}>Salir</button>
               </>
-            ) : <a className="icon-button" href="/iniciar-sesion" aria-label="Iniciar sesión">👤</a>}
-            <a className="icon-button" href="/carrito" aria-label="Carrito">
+            ) : <Link className="icon-button" to="/iniciar-sesion" aria-label="Iniciar sesión">👤</Link>}
+            <Link className="icon-button" to="/carrito" aria-label="Carrito">
               🛒<span className="cart-count">{cartCount}</span>
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -79,9 +81,9 @@ export function Footer() {
         <div>
           <h3>Explorar</h3>
           <ul>
-            <li><a href="/productos">Productos</a></li>
-            <li><a href="/nosotros">Nuestra historia</a></li>
-            <li><a href="/blog">Blog</a></li>
+            <li><Link to="/productos">Productos</Link></li>
+            <li><Link to="/nosotros">Nuestra historia</Link></li>
+            <li><Link to="/blog">Blog</Link></li>
           </ul>
         </div>
         <div>
@@ -102,7 +104,7 @@ export function PageHeading({ title, current }) {
   return (
     <header className="page-header">
       <div className="container">
-        <div className="breadcrumbs"><a href="/">Inicio</a> / {current}</div>
+        <div className="breadcrumbs"><Link to="/">Inicio</Link> / {current}</div>
         <h1>{title}</h1>
       </div>
     </header>
@@ -112,13 +114,38 @@ export function PageHeading({ title, current }) {
 export function ProductCard({ product, onAdd }) {
   return (
     <article className="product-card">
-      <img className="product-image" src={product.image} alt={product.name} />
+      <img className="product-image"
+  src={product.image || '/images/product-placeholder.svg'}
+  alt={product.name}
+  onError={e => {
+    if (!e.currentTarget.src.endsWith('/images/product-placeholder.svg'))
+      e.currentTarget.src = '/images/product-placeholder.svg'
+  }}
+/>
       <div className="product-body">
         <span className="product-category">{product.category}</span>
-        <h3>{product.name}</h3>
+        <h3>
+          <Link className="catalog-product-name" to={`/productos/${product.id}`}>
+            {product.name}
+          </Link>
+        </h3>
+        <p className="catalog-availability">
+          {product.stock > 0 ? 'Disponible' : 'Agotado'}
+        </p>
+        <Link className="catalog-detail-link" to={`/productos/${product.id}`}>
+          Ver detalle
+        </Link>
         <p>{product.description}</p>
         <div className="product-actions">
-          <span className="product-price">{formatCLP(product.price)}</span>
+          <div className="offer-price">
+  {product.discountPercent > 0 && (
+    <>
+      <del>{formatCLP(product.originalPrice)}</del>
+      <span className="offer-badge">-{product.discountPercent}%</span>
+    </>
+  )}
+  <span className="product-price">{formatCLP(product.price)}</span>
+</div>
           <button className="button" type="button" disabled={!product.active || product.stock < 1} onClick={() => onAdd(product)}>
             {product.stock < 1 ? 'Agotado' : 'Añadir'}
           </button>
