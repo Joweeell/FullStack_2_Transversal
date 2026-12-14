@@ -213,6 +213,15 @@ export const api = {
     clearAuth()
   },
 
+  startPayment: (data) =>
+    request('/payments/start', {
+      method: 'POST',
+      body: data,
+    }),
+
+  paymentResult: (id) =>
+    request(`/payments/${id}`),
+
   createOrder: (data) =>
     request('/orders', {
       method: 'POST',

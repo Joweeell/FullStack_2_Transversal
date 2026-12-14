@@ -47,6 +47,11 @@ export default function Carrito({
   const checkout = async event => {
     event.preventDefault()
 
+    if (sessionStorage.getItem('milSaboresPendingPayment')) {
+      window.location.assign('/pago/resultado')
+      return
+    }
+
     if (submitting || !cart.length || user?.role !== 'CUSTOMER') {
       return
     }
@@ -67,7 +72,7 @@ export default function Carrito({
     setMessage('')
 
     try {
-      const order = await onCheckout({
+      const payment = await onCheckout({
         shippingAddress: [
           shippingAddress.trim(),
           comuna,
@@ -82,14 +87,32 @@ export default function Carrito({
         }))
       })
 
-      onClearCart()
+      const url = new URL(payment.url)
 
-      setMessage(
-        `Pedido #${order.id} creado correctamente. ` +
-        'Puedes revisar su estado en Mis pedidos.'
+      if (
+        url.protocol !== 'https:' ||
+        url.hostname !== 'webpay3gint.transbank.cl'
+      ) {
+        throw new Error('URL de pago no permitida.')
+      }
+
+      sessionStorage.setItem(
+        'milSaboresPendingPayment',
+        String(payment.paymentId)
       )
 
-      setIsError(false)
+      const form = document.createElement('form')
+      form.method = 'POST'
+      form.action = url.href
+
+      const token = document.createElement('input')
+      token.type = 'hidden'
+      token.name = 'token_ws'
+      token.value = payment.token
+
+      form.appendChild(token)
+      document.body.appendChild(form)
+      form.submit()
     } catch (error) {
       setMessage(error.message)
       setIsError(true)
@@ -281,7 +304,7 @@ export default function Carrito({
                   >
                     {submitting
                       ? 'Procesando...'
-                      : 'Confirmar pedido'}
+                      : 'Pagar con Webpay'}
                   </button>
 
                 </form>

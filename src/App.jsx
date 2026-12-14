@@ -1,8 +1,9 @@
 import Ofertas from './pages/Ofertas.jsx'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom'
 import Blog, { BlogDetail } from './pages/Blog.jsx'
 import Carrito from './pages/Carrito.jsx'
+import PagoResultado from './pages/PagoResultado.jsx'
 import Contacto from './pages/Contacto.jsx'
 import Home from './pages/Home.jsx'
 import IniciarSesion from './pages/IniciarSesion.jsx'
@@ -34,7 +35,7 @@ function ProtectedRoute({ user, authReady, roles, children }) {
   }
 
   if (!user) {
-    return <Navigate to={'/iniciar-sesion?next=' + encodeURIComponent(location.pathname)} replace />
+    return <Navigate to={'/iniciar-sesion?next=' + encodeURIComponent(location.pathname + location.search)} replace />
   }
 
   if (!roles.includes(user.role)) {
@@ -111,7 +112,7 @@ function AppContent() {
 
   // Sincronizar carrito con catalogo
   useEffect(() => {
-    if (!products.length) return
+    if (!products.length || sessionStorage.getItem('milSaboresPendingPayment')) return
 
     setCart(previous => previous.flatMap(item => {
       const current = products.find(p => p.id === item.id)
@@ -174,18 +175,12 @@ function AppContent() {
   }
 
   const checkoutOrder = async data => {
-    const order = await api.createOrder(data)
-
-    try {
-      const updatedProducts = await api.products()
-      setProducts(updatedProducts)
-      setCatalogError('')
-    } catch (error) {
-      setCatalogError(error.message)
-    }
-
-    return order
+    return api.startPayment(data)
   }
+
+  const clearPaidCart = useCallback(() => {
+    setCart([])
+  }, [])
 
   const privatePanel =
     location.pathname === '/admin' ||
@@ -234,6 +229,12 @@ function AppContent() {
             onCheckout={checkoutOrder}
             onClearCart={() => setCart([])}
           />
+        } />
+
+        <Route path="/pago/resultado" element={
+          <ProtectedRoute user={user} authReady={authReady} roles={['CUSTOMER']}>
+            <PagoResultado onApproved={clearPaidCart} />
+          </ProtectedRoute>
         } />
 
         <Route path="/mis-pedidos" element={
